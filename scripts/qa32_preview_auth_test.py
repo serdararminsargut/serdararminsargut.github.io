@@ -18,6 +18,8 @@ class AuthIsolation(unittest.TestCase):
                       'https://other.serdararminsargut.pages.dev/'):
             with self.subTest(origin=other):
                 self.assertEqual(auth.headers_for(other, auth.headers_for(base)), {})
+                self.assertEqual(auth.headers_for(other, {'Cookie': 'CF_Authorization=synthetic-cookie',
+                                                         'Authorization': 'Bearer synthetic'}), {})
 
     def test_reject_targets(self):
         for other in ('https://serdararminsargut.com/', 'https://serdararminsargut.pages.dev/',
@@ -30,7 +32,8 @@ class AuthIsolation(unittest.TestCase):
         seen = []
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                seen.append((self.server.server_port, bool(self.headers.get('CF-Access-Client-Secret'))))
+                present = bool(self.headers.get('CF-Access-Client-Secret') or self.headers.get('Cookie') or self.headers.get('Authorization'))
+                seen.append((self.server.server_port, present))
                 if self.path == '/redirect':
                     self.send_response(302)
                     self.send_header('Location', f'http://127.0.0.1:{second.server_port}/landing')
@@ -53,6 +56,9 @@ class AuthIsolation(unittest.TestCase):
                 browser = p.chromium.launch(headless=True)
                 context = browser.new_context(service_workers='block')
                 auth.install(context)
+                # Cookies ignore ports: both localhost servers would receive
+                # this cookie without explicit origin filtering in the route.
+                context.add_cookies([{'name': 'CF_Authorization', 'value': 'synthetic-cookie', 'url': base}])
                 try:
                     page = context.new_page()
                     page.goto(base + '/redirect')

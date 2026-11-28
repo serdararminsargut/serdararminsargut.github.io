@@ -32,6 +32,10 @@ class PreviewAuth:
         headers = {k: v for k, v in (existing or {}).items() if k.lower() not in ACCESS_HEADERS}
         if origin(url) == self.target:
             headers.update(self._headers)
+        else:
+            # Fresh contexts contain only preview authentication state. A shared
+            # Access cookie must not reach a sibling preview or another origin.
+            headers = {k: v for k, v in headers.items() if k.lower() not in ('cookie', 'authorization')}
         return headers
 
     def route(self, route):
