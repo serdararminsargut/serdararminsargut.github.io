@@ -42,12 +42,15 @@ class PreviewAuth:
         # continue_(headers=...) may carry overrides across redirects. Fetch one
         # hop only, then fulfill, so every redirected browser request is scoped anew.
         request = route.request
-        headers = self.headers_for(request.url, request.headers)
-        if origin(request.url) == self.target:
-            response = route.fetch(headers=headers, max_redirects=0, timeout=25000)
-            route.fulfill(response=response)
-        else:
-            route.continue_(headers=headers)
+        headers = self.headers_for(request.url, request.all_headers())
+        if origin(request.url) != self.target:
+            # Browser continue_ cannot override Cookie. An explicit empty cookie
+            # on API fetch also prevents its shared jar from reattaching Access
+            # cookies. Every redirect is fulfilled and re-scoped one hop at a time.
+            headers['Cookie'] = ''
+            headers['Authorization'] = ''
+        response = route.fetch(headers=headers, max_redirects=0, timeout=25000)
+        route.fulfill(response=response)
 
     def install(self, context):
         context.route('**/*', self.route)
