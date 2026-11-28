@@ -1,0 +1,54 @@
+name: QA32B P0 preview index protection
+on:
+  push:
+    branches: ['test/qa32b-p0-noindex-20261129']
+    paths: ['.github/workflows/qa32b-p0-verify.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify preview and production HTTP headers
+        run: |
+          python - <<'PY'
+          import urllib.request
+          failures=[]
+          for host,expected in [('d0341426.serdararminsargut.pages.dev',True),('serdararminsargut.com',False)]:
+              for path in ['/','/en/','/ar/','/ru/','/blog/','/links/','/casting-card/tr.html','/casting-card/ar.html']:
+                  with urllib.request.urlopen('https://'+host+path,timeout=25) as r:
+                      tags=r.headers.get_all('X-Robots-Tag') or []
+                      ok=r.status==200 and urllib.parse.urlparse(r.url).hostname==host and (any('noindex' in t.lower() for t in tags)==expected)
+                      print(host,path,r.status,tags,'PASS' if ok else 'FAIL')
+                      if not ok: failures.append((host,path))
+          assert not failures, failures
+          PY
+      - name: Verify 26 source PDFs
+        run: sha256sum --check scripts/serdar-comp-card-sha256-20261107.txt
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install 'playwright==1.63.0'
+          python -m playwright install --with-deps chromium
+      - name: Existing remote browser acceptance
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          s=Path('scripts/serdar_preview_live_browser.py').read_text()
+          old='https://420bff02.serdararminsargut.pages.dev'
+          assert s.count(old)==1
+          Path('/tmp/qa32b-preview.py').write_text(s.replace(old,'https://d0341426.serdararminsargut.pages.dev'))
+          PY
+          python /tmp/qa32b-preview.py
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: qa32b-p0-evidence
+          path: live-preview-evidence/
+          retention-days: 7
+          if-no-files-found: warn
