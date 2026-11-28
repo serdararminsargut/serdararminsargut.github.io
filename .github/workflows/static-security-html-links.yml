@@ -11,32 +11,14 @@ jobs:
   static-quality:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Detect high-risk committed secrets
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          skip={'.git'}
-          patterns=[
-            ('private_key', re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),
-            ('github_token', re.compile(r'gh[pousr]_[A-Za-z0-9_]{20,}')),
-            ('aws_access_key', re.compile(r'AKIA[0-9A-Z]{16}')),
-            ('google_api_key', re.compile(r'AIza[0-9A-Za-z_-]{30,}')),
-          ]
-          hits=[]
-          for p in Path('.').rglob('*'):
-            if not p.is_file() or any(x in p.parts for x in skip) or p.stat().st_size>2_000_000: continue
-            try: s=p.read_text(encoding='utf-8')
-            except Exception: continue
-            for name,rx in patterns:
-              if rx.search(s): hits.append(f'{p}: {name}')
-          if hits:
-            raise SystemExit('Potential committed secret(s):\n'+'\n'.join(hits))
-          print('No high-risk committed secret pattern detected.')
-          PY
+          python3 scripts/ci_secrets.py
       - name: Validate HTML structure and internal links
         shell: bash
         run: |

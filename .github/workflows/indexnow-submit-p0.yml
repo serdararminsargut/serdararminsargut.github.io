@@ -8,6 +8,8 @@ on:
     paths:
       - .github/workflows/indexnow-submit-p0.yml
 
+permissions: {}
+
 jobs:
   submit:
     runs-on: ubuntu-latest
