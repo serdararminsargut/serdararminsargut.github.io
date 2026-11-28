@@ -2,29 +2,10 @@ name: Validate sitemap consistency
 
 on:
   push:
-    paths:
-      - "sitemap.xml"
-      - "sitemap-google.xml"
-      - "sitemap.txt"
-      - "robots.txt"
-      - "casting-card/tr.html"
-      - "casting-card/en.html"
-      - "casting-card/ar.html"
-      - "casting-card/ru.html"
-      - "_redirects"
-      - ".github/workflows/validate-sitemap.yml"
+    branches: [main, "test/**"]
   pull_request:
-    paths:
-      - "sitemap.xml"
-      - "sitemap-google.xml"
-      - "sitemap.txt"
-      - "robots.txt"
-      - "casting-card/tr.html"
-      - "casting-card/en.html"
-      - "casting-card/ar.html"
-      - "casting-card/ru.html"
-      - "_redirects"
-      - ".github/workflows/validate-sitemap.yml"
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,7 +14,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate sitemap URLs and Comp Card canonical
         shell: bash
         run: |
