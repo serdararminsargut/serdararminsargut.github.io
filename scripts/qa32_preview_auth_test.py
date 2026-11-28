@@ -67,12 +67,16 @@ class AuthIsolation(unittest.TestCase):
                     page = context.new_page()
                     with self.assertRaises(Error):
                         page.goto(base + '/redirect')
+                    page.close()
                     self.assertTrue(any(port == first.server_port and cred for port, cred in seen))
                     self.assertFalse(any(port == second.server_port and cred for port, cred in seen))
                     self.assertFalse(any(port == second.server_port for port, _ in seen))
+                    page = context.new_page()
                     with self.assertRaises(Error):
                         page.goto(f'http://127.0.0.1:{second.server_port}/direct')
+                    page.close()
                     self.assertFalse(any(port == second.server_port for port, _ in seen))
+                    page = context.new_page()
                     self.assertEqual(page.goto(base + '/same-redirect').status, 200)
                     self.assertIn('OK', page.locator('body').inner_text())
                     before = sum(port == second.server_port for port, _ in seen)
