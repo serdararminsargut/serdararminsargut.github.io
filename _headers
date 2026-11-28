@@ -56,3 +56,9 @@
 
 /projeler/video-sitemap.xml
   Content-Type: application/xml; charset=UTF-8
+
+https://serdararminsargut.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.serdararminsargut.pages.dev/*
+  X-Robots-Tag: noindex
