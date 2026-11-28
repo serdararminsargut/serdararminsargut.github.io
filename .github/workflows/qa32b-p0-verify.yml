@@ -13,20 +13,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Verify preview and production HTTP headers
-        run: |
-          python - <<'PY'
-          import urllib.request
-          failures=[]
-          for host,expected in [('d0341426.serdararminsargut.pages.dev',True),('serdararminsargut.com',False)]:
-              for path in ['/','/en/','/ar/','/ru/','/blog/','/links/','/casting-card/tr.html','/casting-card/ar.html']:
-                  with urllib.request.urlopen('https://'+host+path,timeout=25) as r:
-                      tags=r.headers.get_all('X-Robots-Tag') or []
-                      ok=r.status==200 and urllib.parse.urlparse(r.url).hostname==host and (any('noindex' in t.lower() for t in tags)==expected)
-                      print(host,path,r.status,tags,'PASS' if ok else 'FAIL')
-                      if not ok: failures.append((host,path))
-          assert not failures, failures
-          PY
       - name: Verify 26 source PDFs
         run: sha256sum --check scripts/serdar-comp-card-sha256-20261107.txt
       - uses: actions/setup-python@v7.1.0
@@ -35,6 +21,29 @@ jobs:
       - run: |
           python -m pip install 'playwright==1.63.0'
           python -m playwright install --with-deps chromium
+      - name: Browser HTTP header diagnostics
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from urllib.parse import urlparse
+          failures=[]
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page()
+              for host,expected in [('d0341426.serdararminsargut.pages.dev',True),('serdararminsargut.com',False)]:
+                  for path in ['/','/en/','/ar/','/ru/','/blog/','/links/','/casting-card/tr.html','/casting-card/ar.html']:
+                      try:
+                          r=page.goto('https://'+host+path,wait_until='domcontentloaded',timeout=25000)
+                          tag=r.header_value('x-robots-tag') or ''
+                          ok=r.status==200 and urlparse(r.url).hostname==host and ('noindex' in tag.lower())==expected
+                          print(host,path,r.status,repr(tag),'PASS' if ok else 'FAIL',flush=True)
+                          if not ok: failures.append((host,path))
+                      except Exception as e:
+                          print(host,path,type(e).__name__,str(e),flush=True)
+                          failures.append((host,path))
+              browser.close()
+          assert not failures, failures
+          PY
       - name: Existing remote browser acceptance
         run: |
           python - <<'PY'
