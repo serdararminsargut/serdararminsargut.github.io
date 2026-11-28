@@ -1,0 +1,16 @@
+{
+  "verified_at": "2026-11-29",
+  "source": "Official upstream git tag refs resolved with git ls-remote; full commit SHAs",
+  "refs": {
+    "actions/checkout@v7": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "actions/checkout@v4": "11d5960a326750d5838078e36cf38b85af677262",
+    "actions/setup-python@v7.1.0": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+    "actions/upload-artifact@v7.0.2": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    "actions/upload-artifact@v4": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+    "github/codeql-action@v4": "915412ff23e8b7659517e607487dbeae018f2934",
+    "cloudflare/wrangler-action@v3": "9acf94ace14e7dc412b076f2c5c20b8ce93c79cd",
+    "actions/setup-node@v6": "249970729cb0ef3589644e2896645e5dc5ba9c38",
+    "cloudflare/wrangler-action@v4": "953926a2e2182532811c01a25e53647d93bf07c0"
+  },
+  "wrangler": "4.169.0"
+}

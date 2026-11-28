@@ -5,10 +5,19 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      production_approved:
+        description: Explicit human authorization for this exact production commit
+        type: boolean
+        required: true
+        default: false
+      approved_sha:
+        description: Full 40-character main commit SHA explicitly approved for production
+        type: string
+        required: true
 
 permissions:
   contents: read
-  deployments: write
 
 concurrency:
   group: cloudflare-pages-serdararminsargut
@@ -16,13 +25,22 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.repository == 'serdararminsargut/serdararminsargut.github.io' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.production_approved
+    timeout-minutes: 20
     name: Deploy serdararminsargut.pages.dev
     runs-on: ubuntu-latest
     steps:
       - name: Checkout production source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify explicit production approval before using deployment credentials
+        env:
+          QA32_PRODUCTION_APPROVED: ${{ inputs.production_approved }}
+          QA32_APPROVED_SHA: ${{ inputs.approved_sha }}
+        run: python3 scripts/qa32_deploy_guard.py
 
       - name: Validate canonical sitemap before deploy
         shell: bash
@@ -139,12 +157,18 @@ jobs:
           (cd dist && sha256sum --check "../$manifest")
           echo 'SERDAR_COMP_CARD_PDF_PRESERVATION_PASS 26/26'
 
+      - name: Set supported Node runtime
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
       - name: Normalize Cloudflare account id
         id: cloudflare_account
+        env:
+          CLOUDFLARE_ACCOUNT_ID_INPUT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
           set -euo pipefail
-          raw="${{ secrets.CLOUDFLARE_ACCOUNT_ID }}"
+          raw="$CLOUDFLARE_ACCOUNT_ID_INPUT"
           account_id="$raw"
 
           if [[ "$raw" =~ dash.cloudflare.com/([a-fA-F0-9]{32}) ]]; then
@@ -160,8 +184,9 @@ jobs:
           echo "account_id=$account_id" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
+          wranglerVersion: "4.169.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ steps.cloudflare_account.outputs.account_id }}
           command: pages deploy dist --project-name=serdararminsargut --branch=main

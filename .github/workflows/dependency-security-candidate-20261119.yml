@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout candidate without persisted credentials
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -28,7 +28,7 @@ jobs:
           git diff --name-only 2e3cf81721fd471a072f404ce33e3cc4065fd308 HEAD | sort > /tmp/actual-paths
           printf '%s\n' '.github/workflows/dependency-security-candidate-20261119.yml' '.github/workflows/weekly-portfolio-monitor.yml' | sort > /tmp/expected-paths
           diff -u /tmp/expected-paths /tmp/actual-paths
-          grep -Fq 'uses: actions/checkout@v7' .github/workflows/weekly-portfolio-monitor.yml
+          grep -Fq 'uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' .github/workflows/weekly-portfolio-monitor.yml
           grep -Fq 'persist-credentials: false' .github/workflows/weekly-portfolio-monitor.yml
           node --check scripts/auto-browser-check.cjs
           node --check scripts/auto-audit-legacy.js

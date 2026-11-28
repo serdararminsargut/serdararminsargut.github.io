@@ -1,4 +1,4 @@
-name: Audit 83 Live URLs SEO
+name: Audit current sitemap URLs SEO
 
 on:
   workflow_dispatch:
@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - .github/workflows/audit-live-seo-83.yml
+
+permissions: {}
 
 jobs:
   audit:
@@ -100,8 +102,8 @@ jobs:
           ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
           urls = [(n.text or '').strip() for n in root.findall('sm:url/sm:loc', ns) if (n.text or '').strip()]
           print(f'SITEMAP_COUNT | {len(urls)}')
-          if len(urls) != 83:
-              print(f'WARNING | expected 83 sitemap URLs, found {len(urls)}')
+          if not urls or len(urls) != len(set(urls)) or any(urllib.parse.urlsplit(u).hostname != 'serdararminsargut.com' for u in urls):
+              raise SystemExit('FATAL | empty, duplicate, or non-canonical sitemap URLs')
 
           rob = fetch(ROBOTS)
           print(f'ROBOTS_HTTP | {rob["status"]} | {ROBOTS}')
@@ -265,7 +267,7 @@ jobs:
           PY
 
       - name: Upload audit report
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: seo-audit-83
           path: |

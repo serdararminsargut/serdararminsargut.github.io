@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           test "${GITHUB_REF}" = "refs/heads/test/security-disclosure-20261104"
           test "${GITHUB_REPOSITORY}" = "serdararminsargut/serdararminsargut.github.io"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Prepare static site bundle
@@ -151,12 +151,18 @@ jobs:
           PY
           printf 'Release candidate SHA: '; git rev-parse HEAD
           sha256sum dist/index.html dist/_headers dist/robots.txt dist/sitemap.xml
+      - name: Set supported Node runtime
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
       - name: Normalize existing Cloudflare account id
         id: cloudflare_account
+        env:
+          CLOUDFLARE_ACCOUNT_ID_INPUT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
           set -euo pipefail
-          raw="${{ secrets.CLOUDFLARE_ACCOUNT_ID }}"
+          raw="$CLOUDFLARE_ACCOUNT_ID_INPUT"
           account_id="$raw"
           if [[ "$raw" =~ dash.cloudflare.com/([a-fA-F0-9]{32}) ]]; then
             account_id="${BASH_REMATCH[1]}"
@@ -168,14 +174,15 @@ jobs:
           echo "::add-mask::$account_id"
           echo "account_id=$account_id" >> "$GITHUB_OUTPUT"
       - name: Deploy Serdar release candidate as Preview only
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
+          wranglerVersion: "4.169.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ steps.cloudflare_account.outputs.account_id }}
           command: pages deploy dist --project-name=serdararminsargut --branch=test/security-disclosure-20261104
       - name: Archive generated Serdar PDF visual evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: serdar-preview-comp-card-pdfs
           path: |
