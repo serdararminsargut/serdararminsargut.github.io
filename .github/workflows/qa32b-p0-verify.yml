@@ -1,63 +1,84 @@
-name: QA32B P0 preview index protection
+name: QA32B authenticated preview acceptance
 on:
   push:
     branches: ['test/qa32b-p0-noindex-20261129']
-    paths: ['.github/workflows/qa32b-p0-verify.yml']
+    paths: ['.github/workflows/qa32b-p0-verify.yml', 'scripts/qa32_preview_*.py']
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: qa32b-preview-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  verify:
+  synthetic-auth-isolation:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Verify 26 source PDFs
-        run: sha256sum --check scripts/serdar-comp-card-sha256-20261107.txt
-      - uses: actions/setup-python@v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install 'playwright==1.63.0'
+          python -m pip install --disable-pip-version-check 'playwright==1.63.0'
           python -m playwright install --with-deps chromium
-      - name: Browser HTTP header diagnostics
-        run: |
-          python - <<'PY'
-          from playwright.sync_api import sync_playwright
-          from urllib.parse import urlparse
-          failures=[]
-          with sync_playwright() as p:
-              browser=p.chromium.launch()
-              page=browser.new_page()
-              for host,expected in [('d0341426.serdararminsargut.pages.dev',True),('serdararminsargut.com',False)]:
-                  for path in ['/','/en/','/ar/','/ru/','/blog/','/links/','/casting-card/tr.html','/casting-card/ar.html']:
-                      try:
-                          r=page.goto('https://'+host+path,wait_until='domcontentloaded',timeout=25000)
-                          tag=r.header_value('x-robots-tag') or ''
-                          ok=r.status==200 and urlparse(r.url).hostname==host and ('noindex' in tag.lower())==expected
-                          print(host,path,r.status,repr(tag),'PASS' if ok else 'FAIL',flush=True)
-                          if not ok: failures.append((host,path))
-                      except Exception as e:
-                          print(host,path,type(e).__name__,str(e),flush=True)
-                          failures.append((host,path))
-              browser.close()
-          assert not failures, failures
-          PY
-      - name: Existing remote browser acceptance
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          s=Path('scripts/serdar_preview_live_browser.py').read_text()
-          old='https://420bff02.serdararminsargut.pages.dev'
-          assert s.count(old)==1
-          Path('/tmp/qa32b-preview.py').write_text(s.replace(old,'https://d0341426.serdararminsargut.pages.dev'))
-          PY
-          python /tmp/qa32b-preview.py
-      - uses: actions/upload-artifact@v7.0.2
+      - run: python scripts/qa32_preview_auth_test.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: qa32b-p0-evidence
-          path: live-preview-evidence/
-          retention-days: 7
-          if-no-files-found: warn
+          name: qa32b-auth-isolation-evidence
+          path: qa32-evidence/auth-isolation.json
+          retention-days: 30
+          if-no-files-found: error
+  verify:
+    needs: synthetic-auth-isolation
+    if: github.repository == 'serdararminsargut/serdararminsargut.github.io' && github.ref == 'refs/heads/test/qa32b-p0-noindex-20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Report preview credential availability without revealing values
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
+          CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
+        run: |
+          python - <<'PYCODE'
+          import os,json
+          from pathlib import Path
+          pairs=[('CF_ACCESS_CLIENT_ID','CF_ACCESS_CLIENT_SECRET'),('CLOUDFLARE_ACCESS_CLIENT_ID','CLOUDFLARE_ACCESS_CLIENT_SECRET')]
+          available={n:bool(os.environ.get(n)) for pair in pairs for n in pair}
+          result={'credential_names_available':available,'ready':any(available[a] and available[b] for a,b in pairs)}
+          p=Path('qa32-evidence/preview');p.mkdir(parents=True,exist_ok=True)
+          (p/'credential-availability.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          if not result['ready']:
+              (p/'report.json').write_text(json.dumps({'project':'SERDAR_ONLY','blocked':'preview_credentials_missing','executed':0,'total_expected':49,'passed':0})+'\n')
+              raise SystemExit('BLOCKED: configure an existing authorized preview service-token pair in repository secrets; values must never enter chat')
+          PYCODE
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install isolated Chromium
+        run: |
+          python -m pip install --disable-pip-version-check 'playwright==1.63.0'
+          python -m playwright install --with-deps chromium
+      - name: Authenticated portfolio, noindex, and 49 existing remote cases
+        env:
+          SERDAR_PREVIEW_URL: https://d0341426.serdararminsargut.pages.dev
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
+          CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
+        run: python scripts/qa32_preview_acceptance.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: qa32b-authenticated-preview-evidence
+          path: qa32-evidence/preview/
+          retention-days: 30
+          if-no-files-found: error
