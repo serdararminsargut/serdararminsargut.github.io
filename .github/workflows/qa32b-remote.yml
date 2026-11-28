@@ -1,0 +1,40 @@
+name: QA32B verified preview browser (read only)
+on:
+  push:
+    branches: ['test/qa32b-remote-20261129']
+    paths: ['.github/workflows/qa32b-remote.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref_name == 'test/qa32b-remote-20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install 'playwright==1.63.0'
+          python -m playwright install --with-deps chromium
+      - name: Run existing browser QA against verified preview
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          s=Path('scripts/serdar_preview_live_browser.py').read_text()
+          old='https://420bff02.serdararminsargut.pages.dev'
+          assert s.count(old)==1
+          Path('/tmp/qa32b-preview.py').write_text(s.replace(old,'https://abc29a0a.serdararminsargut.pages.dev'))
+          PY
+          python /tmp/qa32b-preview.py
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: qa32b-remote-preview-evidence
+          path: live-preview-evidence/
+          retention-days: 7
+          if-no-files-found: error
