@@ -25,6 +25,10 @@ report = {'project': 'SERDAR_ONLY', 'url': BASE, 'production': 'NOT_CHANGED',
 def save():
     report['passed'] = sum(c['status'] == 'PASS' for c in report['cases'])
     report['executed'] = len(report['cases'])
+    if 'auth' in globals():
+        report['transport'] = 'origin_scoped_request_proxy'
+        report['redirects'] = auth.redirects
+        report['redirect_note'] = 'Same-origin redirects are resolved by the request proxy; browser address may retain the original route. Cross-origin authenticated redirects are blocked.'
     (OUT / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
 
 

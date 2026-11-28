@@ -4,7 +4,7 @@ import threading
 import unittest
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error
 from qa32_preview_auth import PreviewAuth
 
 
@@ -38,6 +38,10 @@ class AuthIsolation(unittest.TestCase):
                     self.send_response(302)
                     self.send_header('Location', f'http://127.0.0.1:{second.server_port}/landing')
                     self.end_headers()
+                elif self.path == '/same-redirect':
+                    self.send_response(302)
+                    self.send_header('Location', '/same-landing')
+                    self.end_headers()
                 else:
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/html')
@@ -61,10 +65,16 @@ class AuthIsolation(unittest.TestCase):
                 context.add_cookies([{'name': 'CF_Authorization', 'value': 'synthetic-cookie', 'url': base}])
                 try:
                     page = context.new_page()
-                    page.goto(base + '/redirect')
-                    self.assertEqual(page.url, f'http://127.0.0.1:{second.server_port}/landing')
+                    with self.assertRaises(Error):
+                        page.goto(base + '/redirect')
                     self.assertTrue(any(port == first.server_port and cred for port, cred in seen))
                     self.assertFalse(any(port == second.server_port and cred for port, cred in seen))
+                    self.assertFalse(any(port == second.server_port for port, _ in seen))
+                    with self.assertRaises(Error):
+                        page.goto(f'http://127.0.0.1:{second.server_port}/direct')
+                    self.assertFalse(any(port == second.server_port for port, _ in seen))
+                    self.assertEqual(page.goto(base + '/same-redirect').status, 200)
+                    self.assertIn('OK', page.locator('body').inner_text())
                     before = sum(port == second.server_port for port, _ in seen)
                     with self.assertRaisesRegex(ValueError, 'cross_origin_redirect_blocked'):
                         auth.get(context.request, base + '/redirect')

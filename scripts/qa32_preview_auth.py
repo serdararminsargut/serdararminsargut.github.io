@@ -26,6 +26,7 @@ class PreviewAuth:
         if not client_id or not client_secret or any(c in client_id + client_secret for c in '\r\n'):
             raise ValueError('preview_credentials_missing_or_invalid')
         self.base = base.rstrip('/')
+        self.redirects = []
         self._headers = {'CF-Access-Client-Id': client_id, 'CF-Access-Client-Secret': client_secret}
 
     def headers_for(self, url, existing=None):
@@ -39,18 +40,33 @@ class PreviewAuth:
         return headers
 
     def route(self, route):
-        # continue_(headers=...) may carry overrides across redirects. Fetch one
-        # hop only, then fulfill, so every redirected browser request is scoped anew.
+        # Do not let the browser follow a credential-bearing redirect: redirected
+        # requests may bypass route interception and Cookie cannot be overridden.
         request = route.request
-        headers = self.headers_for(request.url, request.all_headers())
+        original = request.all_headers()
+        headers = self.headers_for(request.url, original)
         if origin(request.url) != self.target:
-            # Browser continue_ cannot override Cookie. An explicit empty cookie
-            # on API fetch also prevents its shared jar from reattaching Access
-            # cookies. Every redirect is fulfilled and re-scoped one hop at a time.
-            headers['Cookie'] = ''
-            headers['Authorization'] = ''
-        response = route.fetch(headers=headers, max_redirects=0, timeout=25000)
-        route.fulfill(response=response)
+            if any(k.lower() in ACCESS_HEADERS or k.lower() in ('cookie', 'authorization')
+                   for k in original):
+                route.abort('blockedbyclient')
+            else:
+                route.continue_(headers=headers)
+            return
+        url = request.url
+        for _ in range(6):
+            response = route.fetch(url=url, headers=self.headers_for(url, original),
+                                   max_redirects=0, timeout=25000)
+            if response.status not in (301, 302, 303, 307, 308):
+                route.fulfill(response=response)
+                return
+            next_url = urljoin(url, response.headers.get('location', ''))
+            self.redirects.append({'from_path': urlsplit(url).path, 'to_host': urlsplit(next_url).hostname,
+                                   'to_path': urlsplit(next_url).path, 'same_origin': origin(next_url) == self.target})
+            url = next_url
+            if origin(url) != self.target or request.method not in ('GET', 'HEAD'):
+                route.abort('blockedbyclient')
+                return
+        route.abort('blockedbyclient')
 
     def install(self, context):
         context.route('**/*', self.route)
