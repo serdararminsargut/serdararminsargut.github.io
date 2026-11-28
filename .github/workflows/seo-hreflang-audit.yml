@@ -16,6 +16,6 @@ jobs:
   seo-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Audit existing static pages (read-only)
         run: python3 scripts/seo_static_audit.py --root . --origin https://serdararminsargut.com
