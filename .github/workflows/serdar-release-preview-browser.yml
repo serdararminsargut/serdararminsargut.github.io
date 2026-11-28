@@ -16,10 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
       - name: Install ephemeral headless Chromium in CI only
@@ -30,7 +30,7 @@ jobs:
         run: python3 scripts/serdar_preview_live_browser.py
       - name: Retain screenshots and mobile QA evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: serdar-live-preview-browser-evidence
           path: live-preview-evidence/
