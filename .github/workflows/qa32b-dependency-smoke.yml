@@ -1,0 +1,56 @@
+name: QA32B isolated dependency smoke
+on:
+  push:
+    branches: [test/qa32b-dependency-smoke-20261129]
+    paths: [.github/workflows/qa32b-dependency-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  dependency-smoke:
+    if: github.ref_name == 'test/qa32b-dependency-smoke-20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Synthetic Python and Chromium smoke
+        run: |
+          set -euo pipefail
+          python -c 'import sys; assert sys.version_info[:2] == (3,12)'
+          python -m pip install --disable-pip-version-check playwright==1.63.0
+          python -m playwright install --with-deps chromium
+          mkdir -p qa32b-evidence
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              for width in (360,390,430,1280):
+                  page = browser.new_page(viewport={"width":width,"height":800})
+                  page.route("**/*", lambda route: route.abort())
+                  page.set_content("<html><body>QA32B synthetic test</body></html>")
+                  assert page.locator("body").inner_text() == "QA32B synthetic test"
+                  page.screenshot(path=f"qa32b-evidence/{width}.png")
+                  page.close()
+              browser.close()
+          PY
+          sha256sum qa32b-evidence/*.png > qa32b-evidence/SHA256SUMS
+          sha256sum -c qa32b-evidence/SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        id: evidence
+        with:
+          name: qa32b-synthetic-evidence
+          path: qa32b-evidence/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Verify artifact metadata
+        env:
+          DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          test -n "$ARTIFACT_ID"
+          [[ "$DIGEST" =~ ^[a-fA-F0-9]{64}$ ]]
