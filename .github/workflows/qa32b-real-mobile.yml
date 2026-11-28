@@ -1,0 +1,56 @@
+name: QA32B real site source local mobile (test only)
+on:
+  push:
+    branches: ['test/qa32b-real-mobile-20261129']
+    paths:
+      - '.github/workflows/qa32b-real-mobile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-mobile-qa:
+    if: github.ref_name == 'test/qa32b-real-mobile-20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install isolated local Chromium (no deployment)
+        run: |
+          python -m pip install --disable-pip-version-check 'playwright==1.63.0'
+          python -m playwright install --with-deps chromium
+      - name: Check 8 Serdar routes in 6 viewport widths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-artifacts
+          python3 -m http.server 8767 --bind 127.0.0.1 --directory . > qa-artifacts/local-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8767/ -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8767/en/ -o /dev/null
+          python -c 'from pathlib import Path; p=Path("scripts/serdar_local_mobile_qa.py"); s=p.read_text(); assert s.count("WIDTHS = (390, 430, 760, 761)")==1; Path("/tmp/qa32b_mobile.py").write_text(s.replace("WIDTHS = (390, 430, 760, 761)", "WIDTHS = (360, 390, 430, 760, 761, 1280)"))'
+          python /tmp/qa32b_mobile.py --url http://127.0.0.1:8767/ --output qa-artifacts/mobile
+      - name: Verify local evidence manifest
+        run: |
+          cd qa-artifacts
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/qa32b-sha256.txt
+          cp /tmp/qa32b-sha256.txt SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Archive local-only measurements and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: serdar-local-mobile-qa-evidence
+          path: qa-artifacts/
+          retention-days: 7
+          if-no-files-found: error
