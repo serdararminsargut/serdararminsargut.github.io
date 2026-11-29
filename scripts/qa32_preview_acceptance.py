@@ -8,7 +8,8 @@ from playwright.sync_api import sync_playwright
 from qa32_preview_auth import from_environment, origin
 
 BASE = os.environ.get('SERDAR_PREVIEW_URL', 'https://d0341426.serdararminsargut.pages.dev').rstrip('/')
-FOCUSED = os.environ.get('SERDAR_QA32_INTERACTIONS_ONLY', 'false') == 'true'
+PDF_ONLY = os.environ.get('SERDAR_QA32_PDF_ONLY', 'false') == 'true'
+FOCUSED = PDF_ONLY or os.environ.get('SERDAR_QA32_INTERACTIONS_ONLY', 'false') == 'true'
 OUT = Path('qa32-evidence/preview')
 OUT.mkdir(parents=True, exist_ok=True)
 ROUTES = (('/', 'tr'), ('/en/', 'en'), ('/ar/', 'ar'), ('/ru/', 'ru'),
@@ -20,7 +21,7 @@ MORE = ('/casting-card/tr', '/casting-card/en', '/casting-card/ar', '/casting-ca
         '/ar/dalil-malaf-model-atfal-al-khalij/')
 report = {'project': 'SERDAR_ONLY', 'url': BASE, 'production': 'NOT_CHANGED',
           'realAndroid': 'NOT_VERIFIED', 'instagramWebView': 'NOT_VERIFIED',
-          'preflight': [], 'cases': [], 'total_expected': 5 if FOCUSED else 49, 'scope': 'FIVE_INTERACTIONS_ONLY' if FOCUSED else 'FULL_49', 'preserved_cases_run': 46203786838 if FOCUSED else None}
+          'preflight': [], 'cases': [], 'total_expected': 4 if PDF_ONLY else (5 if FOCUSED else 49), 'scope': 'FOUR_PDF_BUTTONS_ONLY' if PDF_ONLY else ('FIVE_INTERACTIONS_ONLY' if FOCUSED else 'FULL_49'), 'preserved_cases_run': 46203786838 if FOCUSED else None}
 
 
 def save():
@@ -168,14 +169,16 @@ with sync_playwright() as p:
                     noindex(page.goto(BASE + '/casting-card/' + lang.lower() + '.html', wait_until='load'))
                     identity(page)
                     requests = []
+                    requests_before = auth.request_counts.get(path, 0)
                     page.on('request', lambda req: requests.append(True) if req.url == BASE + path else None)
                     with page.expect_download(timeout=15000) as d:
                         page.locator(f'a.btn.primary[download][href="{path}"]').click()
                     downloaded = d.value
-                    assert len(requests) == 1, 'pdf_button_request_count'
+                    routed_requests = auth.request_counts.get(path, 0) - requests_before
+                    assert routed_requests == 1, 'pdf_button_request_count'
                     assert downloaded.suggested_filename == name, 'pdf_button_filename'
                     assert hashlib.sha256(Path(downloaded.path()).read_bytes()).hexdigest() == expected, 'download_sha256'
-                    return {'bytes': len(data), 'sha256': expected}
+                    return {'bytes': len(data), 'sha256': expected, 'browser_routed_request_count': routed_requests, 'page_request_event_count': len(requests), 'actual_download_hash_verified': True}
                 finally:
                     page.close()
             record('pdf_button', lang, pdf)
@@ -199,7 +202,8 @@ with sync_playwright() as p:
                 assert page.locator('a.btn.primary[download][href="/downloads/Serdar-Armin-Sargut-Comp-Card-TR.pdf"]').count() == 1, 'navigation_pdf_button_missing'
             finally:
                 page.close()
-        record('homepage_navigation', 'tr_comp_card', navigate)
+        if not PDF_ONLY:
+            record('homepage_navigation', 'tr_comp_card', navigate)
         context.close()
     finally:
         browser.close()

@@ -27,6 +27,7 @@ class PreviewAuth:
             raise ValueError('preview_credentials_missing_or_invalid')
         self.base = base.rstrip('/')
         self.redirects = []
+        self.request_counts = {}
         self._headers = {'CF-Access-Client-Id': client_id, 'CF-Access-Client-Secret': client_secret}
 
     def headers_for(self, url, existing=None):
@@ -43,6 +44,9 @@ class PreviewAuth:
         # Do not let the browser follow a credential-bearing redirect: redirected
         # requests may bypass route interception and Cookie cannot be overridden.
         request = route.request
+        if origin(request.url) == self.target:
+            path = urlsplit(request.url).path
+            self.request_counts[path] = self.request_counts.get(path, 0) + 1
         original = request.all_headers()
         headers = self.headers_for(request.url, original)
         if origin(request.url) != self.target:
