@@ -1,13 +1,15 @@
 name: Serdar Brand Book preview acceptance
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [test/serdar-pomelli-brand-book-20261129]
+    paths: [.github/workflows/serdar-brand-book-preview-acceptance.yml]
 
 permissions: {}
 
 jobs:
   verify:
-    if: github.repository == 'serdararminsargut/serdararminsargut.github.io' && github.ref == 'refs/heads/test/serdar-pomelli-brand-book-20261129' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'serdararminsargut/serdararminsargut.github.io' && github.ref == 'refs/heads/test/serdar-pomelli-brand-book-20261129' && github.event_name == 'push' && github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,7 +29,6 @@ jobs:
           import hashlib
           import os
           from pathlib import Path
-          from urllib.parse import urlsplit
 
           from playwright.sync_api import sync_playwright
 
@@ -36,6 +37,7 @@ jobs:
           filename = "Serdar-Armin-Sargut-Pomelli-Brand-Book-2026.pdf"
           pdf = "/downloads/" + filename
           expected = "020c16c964d394721fa191d65992d92f24b63bcdcfb21782b7b22067ae06e4bf"
+          allowed = {origin + path for path in (*routes, pdf)}
           headers = {
               "CF-Access-Client-Id": os.environ.pop("CF_ACCESS_CLIENT_ID", ""),
               "CF-Access-Client-Secret": os.environ.pop("CF_ACCESS_CLIENT_SECRET", ""),
@@ -57,39 +59,38 @@ jobs:
                       f"{path}: unexpected content type")
 
           with sync_playwright() as playwright:
-              api = playwright.request.new_context(timeout=20_000)
-              try:
-                  for path in (*routes, pdf):
-                      response = api.get(origin + path, headers=headers, max_redirects=0)
-                      verify_response(response, path)
-                      print(f"{path}: authorized HTTP 200 and noindex", flush=True)
-              except Exception:
-                  raise SystemExit("Authorized preview request failed") from None
-              finally:
-                  api.dispose()
-
-              def serve(route):
-                  parsed = urlsplit(route.request.url)
-                  if (f"{parsed.scheme}://{parsed.netloc}" != origin
-                          or parsed.query or parsed.path not in (*routes, pdf)
-                          or route.request.method != "GET"):
-                      route.abort()
-                      return
-                  try:
-                      response = route.fetch(headers=headers, max_redirects=0, timeout=20_000)
-                      if response.status == 200 and response.url == origin + parsed.path:
-                          downstream = {key: value for key, value in response.headers.items()
-                                        if key in {"content-type", "content-disposition", "x-robots-tag"}}
-                          route.fulfill(status=200, headers=downstream, body=response.body())
-                          return
-                  except Exception:
-                      pass
-                  route.abort()
-
               browser = playwright.chromium.launch()
               try:
                   context = browser.new_context(accept_downloads=True, service_workers="block")
-                  context.route("**/*", serve)
+                  try:
+                      for path in (*routes, pdf):
+                          response = context.request.get(origin + path, headers=headers,
+                                                         max_redirects=0, timeout=20_000)
+                          verify_response(response, path)
+                          if path == pdf:
+                              require(hashlib.sha256(response.body()).hexdigest() == expected,
+                                      "Direct PDF SHA-256 mismatch")
+                          print(f"{path}: authorized HTTP 200 and noindex", flush=True)
+                  except Exception:
+                      raise SystemExit("Authorized preview request failed") from None
+
+                  cookies = [cookie for cookie in context.cookies(origin)
+                             if cookie["name"] == "CF_Authorization"]
+                  require(len(cookies) == 1, "Expected one preview session cookie")
+                  context.clear_cookies()
+                  context.add_cookies([{
+                      "name": "CF_Authorization", "value": cookies[0]["value"],
+                      "url": origin + "/", "httpOnly": True, "secure": origin.startswith("https:"),
+                      "sameSite": "Strict",
+                  }])
+
+                  def restrict(route):
+                      if route.request.url in allowed and route.request.method == "GET":
+                          route.continue_()
+                      else:
+                          route.abort()
+
+                  context.route("**/*", restrict)
                   for path in routes:
                       page = context.new_page()
                       try:
