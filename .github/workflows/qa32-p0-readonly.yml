@@ -2,69 +2,25 @@ name: QA32 P0 read-only continuation
 on:
   push:
     branches: [test/qa32-p0-readonly-20261129]
-    paths: [.github/workflows/qa32-p0-readonly.yml, scripts/qa32_p0_preview_diagnose.py, scripts/qa32_p0_provider_diagnose.py]
+    paths: [.github/workflows/qa32-p0-readonly.yml, scripts/qa32_p0_descriptive_probe.py]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  existing-preview-diagnosis:
+  descriptive-client-only:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: '3.12'
-      - run: python -m pip install playwright==1.63.0
-      - run: python -m playwright install --with-deps chromium
-      - run: python scripts/qa32_p0_preview_diagnose.py
+      - run: python3 scripts/qa32_p0_descriptive_probe.py
         env:
           CF_ACCESS_CLIENT_ID: ${{ secrets.SERDAR_CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.SERDAR_CF_ACCESS_CLIENT_SECRET }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa32-p0-preview-diagnosis
-          path: qa32-p0-evidence/preview-diagnosis.json
-          retention-days: 30
-  publishing-paths:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
-      pages: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: python3 scripts/qa32_p0_provider_diagnose.py
-        env:
-          QA32_MODE: github-paths
-          QA32_GITHUB_TOKEN: ${{ github.token }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: qa32-p0-publishing-paths
-          path: qa32-p0-evidence/github-paths.json
-          retention-days: 30
-  provider-provenance:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: python3 scripts/qa32_p0_provider_diagnose.py
-        env:
-          QA32_MODE: cloudflare
-          QA32_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          QA32_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: qa32-p0-provider-provenance
-          path: qa32-p0-evidence/cloudflare.json
+          name: qa32-p0-descriptive-client
+          path: qa32-p0-evidence/descriptive-client.json
           retention-days: 30
