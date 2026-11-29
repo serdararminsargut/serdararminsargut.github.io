@@ -169,16 +169,23 @@ with sync_playwright() as p:
                     noindex(page.goto(BASE + '/casting-card/' + lang.lower() + '.html', wait_until='load'))
                     identity(page)
                     requests = []
+                    download_events = []
+                    page.on('download', lambda _: download_events.append(True))
                     requests_before = auth.request_counts.get(path, 0)
                     page.on('request', lambda req: requests.append(True) if req.url == BASE + path else None)
                     with page.expect_download(timeout=15000) as d:
                         page.locator(f'a.btn.primary[download][href="{path}"]').click()
                     downloaded = d.value
                     routed_requests = auth.request_counts.get(path, 0) - requests_before
-                    assert routed_requests == 1, 'pdf_button_request_count'
+                    # Chromium downloads may bypass Page/Route request events.
+                    # The browser download event and delivered bytes are the UI oracle.
+                    assert len(download_events) == 1, 'pdf_button_download_event_count'
+                    if routed_requests:
+                        assert routed_requests == 1, 'pdf_button_request_count'
                     assert downloaded.suggested_filename == name, 'pdf_button_filename'
+                    assert origin(downloaded.url) == origin(BASE), 'download_origin_mismatch'
                     assert hashlib.sha256(Path(downloaded.path()).read_bytes()).hexdigest() == expected, 'download_sha256'
-                    return {'bytes': len(data), 'sha256': expected, 'browser_routed_request_count': routed_requests, 'page_request_event_count': len(requests), 'actual_download_hash_verified': True}
+                    return {'bytes': len(data), 'sha256': expected, 'browser_routed_request_count': routed_requests, 'page_request_event_count': len(requests), 'actual_download_hash_verified': True, 'download_event_count': len(download_events), 'download_url_same_origin': origin(downloaded.url) == origin(BASE), 'network_count_observation': 'OBSERVED' if routed_requests else 'NOT_EXPOSED_BY_BROWSER_DOWNLOAD'}
                 finally:
                     page.close()
             record('pdf_button', lang, pdf)
