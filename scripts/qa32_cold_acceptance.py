@@ -3,13 +3,22 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
+from html.parser import HTMLParser
 import statistics
 import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
-BASE = 'https://d0341426.serdararminsargut.pages.dev/'
+class HeadParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.canonicals = []
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag.lower() == 'link' and 'canonical' in attrs.get('rel', '').lower().split():
+            self.canonicals.append(attrs.get('href', ''))
+
+BASE = 'https://d0341426.serdararminsargut.pages.dev/' 
 assert urlsplit(BASE).hostname == 'd0341426.serdararminsargut.pages.dev'
 identifier = os.environ.get('CF_ACCESS_CLIENT_ID', '')
 secret = os.environ.get('CF_ACCESS_CLIENT_SECRET', '')
@@ -46,7 +55,8 @@ with tempfile.TemporaryDirectory() as work:
                             selected[name.lower()] = value.strip()
                 data = body.read_bytes() if body.exists() else b''
                 text = data.decode('utf-8', errors='replace')
-                canonical = re.search(r'<link\b[^>]*rel=[\"\x27]canonical[\"\x27][^>]*href=[\"\x27](https://serdararminsargut\.com/)[\"\x27]', text, re.I)
+                parser = HeadParser(); parser.feed(text)
+                canonical = 'https://serdararminsargut.com/' in parser.canonicals
                 ok = p.returncode == 0 and len(fields) == 7 and fields[0] == '200' and canonical and 'Serdar Armin Sargut' in text and 'noindex' in selected.get('x-robots-tag', '').lower()
                 row.update({'response_headers': selected, 'portfolio_identity': bool(canonical and 'Serdar Armin Sargut' in text),
                             'body_sha256': hashlib.sha256(data).hexdigest(), 'result': 'PASS' if ok else 'FAIL'})
