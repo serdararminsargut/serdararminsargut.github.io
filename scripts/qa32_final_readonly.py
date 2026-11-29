@@ -46,7 +46,8 @@ try:
         report['canonical_deployment'] = {'id': deploy.get('id'), 'environment': deploy.get('environment'),
             'created_on': deploy.get('created_on'), 'commit_hash': metadata.get('commit_hash'),
             'branch': metadata.get('branch'), 'latest_status': (deploy.get('latest_stage') or {}).get('status')}
-        _, listing = get(f'https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/serdararminsargut/deployments?per_page=50', token, 'api.cloudflare.com')
+        report['project_http_status'] = status
+        _, listing = get(f'https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/serdararminsargut/deployments', token, 'api.cloudflare.com')
         report['fixed_preview_matches'] = []
         for candidate in listing.get('result', []) if listing.get('success') else []:
             if str(candidate.get('id', '')).startswith('d0341426'):
@@ -54,7 +55,7 @@ try:
                 report['fixed_preview_matches'].append({'id': candidate.get('id'),
                     'environment': candidate.get('environment'), 'commit_hash': meta.get('commit_hash'),
                     'branch': meta.get('branch'), 'latest_status': (candidate.get('latest_stage') or {}).get('status')})
-        report['preview_listing_scope'] = 'first_50_deployments_only'
+        report['preview_listing_scope'] = 'default_first_page_only'
         # Environment variables, token values and Access/WAF/DNS records are never emitted.
     elif mode == 'github-token':
         token = os.environ.get('GH_RUNTIME_TOKEN', '')
